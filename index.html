@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-title" content="ふたり日記">
+  <title>ふたり日記</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-512.png">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- 入り口：ログインと新規登録 -->
+  <main id="gate" class="gate" hidden>
+    <p class="mark" aria-hidden="true"><span class="is-orange"></span><span class="is-blue"></span></p>
+    <h1 class="js-title"></h1>
+
+    <form id="account">
+      <div class="switch">
+        <button type="button" data-mode="login">ログイン</button>
+        <button type="button" data-mode="signup">新規登録</button>
+      </div>
+      <label for="account-id">ID<small id="id-hint">半角の英数字で3〜20文字</small></label>
+      <input id="account-id" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <label for="password">パスワード<small id="password-hint">6文字以上</small></label>
+      <input id="password" name="password" type="password" minlength="6" required>
+      <p class="error" id="account-error" role="alert"></p>
+      <button class="primary wide" id="account-go"></button>
+      <p id="keep-note" class="note">パスワードは忘れると送り直せません。スマホに保存しておいてください。</p>
+      <p id="demo-note" class="note" hidden>お試し中です。このまま押せば入れます。投稿は閉じると消えます。本当のパスワードは入れないでください。</p>
+    </form>
+
+    <div id="gate-message" hidden>
+      <p id="gate-text"></p>
+      <button type="button" class="soft wide" id="gate-retry">もう一度確かめる</button>
+      <button type="button" class="link" id="gate-logout">ログアウト</button>
+    </div>
+  </main>
+
+  <div id="diary" hidden>
+    <div class="head">
+      <header id="home-head" class="top">
+        <h1 class="js-title"></h1>
+        <button type="button" id="demo-switch" class="soft" hidden></button>
+      </header>
+      <header id="person-head" class="person" hidden>
+        <span id="person-face" class="person-face" aria-hidden="true"></span>
+        <div>
+          <h1 id="person-name"></h1>
+          <p id="person-count"></p>
+        </div>
+        <button type="button" id="edit" class="soft">編集</button>
+      </header>
+    </div>
+
+    <!-- 上が古く、一番下が最新 -->
+    <main id="page">
+      <button type="button" id="more" class="soft more" hidden>もっと前を見る</button>
+      <p id="notice" class="notice" hidden></p>
+      <div id="feed"></div>
+    </main>
+
+    <button type="button" id="latest" class="latest" hidden>最新の投稿へ</button>
+
+    <nav class="bar" aria-label="メニュー">
+      <a id="tab-home" href="#home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"/></svg>
+        <span>ホーム</span>
+      </a>
+      <a id="tab-me" href="#me"><span class="tab-face" aria-hidden="true"></span><span>自分</span></a>
+      <a id="tab-partner" href="#partner"><span class="tab-face" aria-hidden="true"></span><span></span></a>
+      <button type="button" id="write" class="primary">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>投稿する
+      </button>
+    </nav>
+    <input id="file" type="file" accept="image/*" hidden>
+  </div>
+
+  <!-- 投稿 -->
+  <dialog id="composer" class="sheet" aria-labelledby="composer-title">
+    <form id="composer-form">
+      <h2 id="composer-title">この写真を投稿</h2>
+      <img id="preview" alt="選んだ写真">
+      <label for="text">ひとこと<small>なくてもOK</small></label>
+      <textarea id="text" rows="2" maxlength="100"></textarea>
+      <p class="error" id="composer-error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="soft" data-close>やめる</button>
+        <button class="primary">投稿する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 一覧から開いた1枚 -->
+  <dialog id="detail" class="sheet" aria-label="写真">
+    <div id="detail-post"></div>
+    <div class="actions"><button type="button" class="soft" data-close>とじる</button></div>
+  </dialog>
+
+  <!-- プロフィール（最初の登録と、あとからの編集） -->
+  <dialog id="profile" class="sheet" aria-labelledby="profile-title">
+    <form id="profile-form">
+      <h2 id="profile-title"></h2>
+      <div class="icon-edit">
+        <span id="profile-face" class="profile-face" aria-hidden="true"></span>
+        <canvas id="crop" class="profile-face" width="320" height="320" aria-label="アイコンの写真。指で動かせます" hidden></canvas>
+        <div>
+          <button type="button" id="icon-pick" class="soft"></button>
+          <label id="zoom-row" hidden>大きさ
+            <input id="zoom" type="range" min="1" max="4" step="0.01">
+          </label>
+        </div>
+        <input id="icon-file" type="file" accept="image/*" hidden>
+      </div>
+      <p id="crop-note" class="note" hidden>写真を指で動かして、位置を合わせられます</p>
+      <label for="name">名前</label>
+      <input id="name" name="name" type="text" maxlength="10" autocomplete="off" required>
+      <fieldset>
+        <legend>自分の色<small>あとから変えられます</small></legend>
+        <div class="colors">
+          <label class="color is-orange"><input type="radio" name="color" value="orange" required><span>オレンジ</span></label>
+          <label class="color is-blue"><input type="radio" name="color" value="blue"><span>青</span></label>
+        </div>
+        <p id="color-note" class="note" role="status"></p>
+      </fieldset>
+      <p class="error" id="profile-error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="link" id="logout">ログアウト</button>
+        <button type="button" class="soft" id="profile-cancel" data-close>やめる</button>
+        <button class="primary" id="profile-go"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 消す確認 -->
+  <dialog id="confirm" class="sheet" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">この投稿を消しますか？</h2>
+    <p>消すと元に戻せません。</p>
+    <div class="actions">
+      <button type="button" class="soft" data-close>やめる</button>
+      <button type="button" class="primary" id="confirm-yes">消す</button>
+    </div>
+  </dialog>
+
+  <p id="toast" class="toast" role="status"></p>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

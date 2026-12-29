@@ -1,0 +1,72 @@
+rules_version = '2';
+
+// 席は first と second の2つだけ。先に登録した二人が座り、三人目は何も見られない。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function sits(seat) {
+      return exists(/databases/$(database)/documents/members/$(seat))
+        && get(/databases/$(database)/documents/members/$(seat)).data.uid == request.auth.uid;
+    }
+
+    // ログインしていて、二人のどちらかである
+    function isUs() {
+      return request.auth != null && (sits('first') || sits('second'));
+    }
+
+    // その席に座っている本人である
+    function isMine(seat) {
+      return request.auth != null && seat in ['first', 'second'] && sits(seat);
+    }
+
+    // 名前・アイコン
+    match /members/{seat} {
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid', 'name', 'photo', 'joinedAt'])
+          && d.uid == request.auth.uid
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 10
+          && d.photo is string && d.photo.size() < 100000
+          && (d.photo == '' || d.photo.matches('data:image/jpeg;base64,.*'));
+      }
+      // 空いている席かどうかだけは、登録前の人にもわかる
+      allow get: if request.auth != null && (resource == null || isUs());
+      allow list: if isUs();
+      allow create: if request.auth != null && seat in ['first', 'second'] && !isUs() && valid();
+      allow update: if isUs() && resource.data.uid == request.auth.uid && valid();
+    }
+
+    // 二人の色。どちらからでも入れかえられる
+    match /settings/colors {
+      allow get: if request.auth != null;
+      allow create, update: if isUs()
+        && request.resource.data.keys().hasOnly(['first'])
+        && request.resource.data.first in ['orange', 'blue'];
+    }
+
+    // 投稿（一言・日時）
+    match /posts/{id} {
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['by', 'text', 'w', 'h', 'createdAt', d.by])
+          && d[d.by] == request.time
+          && d.text is string && d.text.size() <= 100
+          && d.w is int && d.h is int
+          && d.createdAt == request.time;
+      }
+      allow read: if isUs();
+      allow create: if isMine(request.resource.data.by) && valid();
+      allow delete: if isMine(resource.data.by);
+    }
+
+    // 投稿の写真
+    match /photos/{id} {
+      allow read: if isUs();
+      allow create: if isMine(request.resource.data.by)
+        && request.resource.data.keys().hasOnly(['by', 'data'])
+        && request.resource.data.data is bytes
+        && request.resource.data.data.size() <= 409600;
+      allow delete: if isMine(resource.data.by);
+    }
+  }
+}
